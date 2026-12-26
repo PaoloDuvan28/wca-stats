@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Campeones y Podios en Campeonatos | WCA Stats</title>
+  <link rel="stylesheet" href="../style.css" />
+  <style>
+    .medal-gold { color: #facc15; font-weight: 700; }
+    .medal-silver { color: #cbd5e1; font-weight: 700; }
+    .medal-bronze { color: #fb923c; font-weight: 700; }
+    .rank-cell {
+      font-weight: 700;
+      color: var(--muted);
+      width: 52px;
+      text-align: center;
+    }
+    .wca-id {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.85em;
+      color: var(--muted);
+    }
+    .num-col {
+      text-align: center;
+      white-space: nowrap;
+    }
+  </style>
+</head>
+<body>
+  <header class="hero" style="padding: 2.5rem 1.5rem 1.5rem;">
+    <a href="../index.html" class="card-link" style="display:inline-block; margin-bottom:1rem;">← Volver al inicio</a>
+    <h1>Campeones y Podios en Campeonatos</h1>
+    <p>Ranking histórico (Top 100) de medallas en campeonatos oficiales de la WCA, respetando elegibilidad de ciudadanía y excluyendo DNF/DNS.</p>
+  </header>
+
+  <main class="container">
+    <!-- Barra de filtros -->
+    <div class="box-section" style="padding: 1.25rem;">
+      <div class="controls-bar">
+        <select id="level-filter">
+          <option value="ALL">Todos los niveles</option>
+          <option value="World">Mundiales (World)</option>
+          <option value="Continental">Continentales</option>
+          <option value="National">Nacionales</option>
+        </select>
+
+        <select id="region-filter">
+          <option value="ALL">Global (Todas las regiones)</option>
+        </select>
+
+        <select id="event-filter">
+          <option value="ALL">Todas las categorías</option>
+        </select>
+
+        <select id="sort-filter">
+          <option value="gold">Ordenar: Más oros (Olímpico)</option>
+          <option value="total">Ordenar: Total de medallas</option>
+          <option value="silver">Ordenar: Más platas</option>
+          <option value="bronze">Ordenar: Más bronces</option>
+        </select>
+
+        <input type="text" id="search-input" placeholder="Buscar por nombre o WCA ID..." />
+      </div>
+      <p id="results-count" style="margin-top: 0.9rem; margin-bottom: 0; font-size: 0.9rem; color: var(--muted);"></p>
+    </div>
+
+    <!-- Tabla de resultados -->
+    <div class="box-section table-wrapper" style="padding: 1.25rem;">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th class="rank-cell">#</th>
+            <th>Competidor</th>
+            <th>WCA ID</th>
+            <th>País</th>
+            <th class="num-col">🥇 Oro</th>
+            <th class="num-col">🥈 Plata</th>
+            <th class="num-col">🥉 Bronce</th>
+            <th class="num-col">Total</th>
+          </tr>
+        </thead>
+        <tbody id="table-body"></tbody>
+      </table>
+    </div>
+  </main>
+
+  <footer>
+    <p>This information is based on competition results owned and maintained by the World Cube Association, published at https://worldcubeassociation.org/results as of December 20, 2026.</p>
+  </footer>
+
+  <script>
+    const EVENT_NAMES = {
+      '333': '3x3x3 Cube',
+      '222': '2x2x2 Cube',
+      '444': '4x4x4 Cube',
+      '555': '5x5x5 Cube',
+      '666': '6x6x6 Cube',
+      '777': '7x7x7 Cube',
+      '333bf': '3x3x3 Blindfolded',
+      '333fm': '3x3x3 Fewest Moves',
+      '333oh': '3x3x3 One-Handed',
+      'clock': 'Clock',
+      'minx': 'Megaminx',
+      'pyram': 'Pyraminx',
+      'skewb': 'Skewb',
+      'sq1': 'Square-1',
+      '444bf': '4x4x4 Blindfolded',
+      '555bf': '5x5x5 Blindfolded',
+      '333mbf': '3x3x3 Multi-Blind',
+      '333ft': '3x3x3 With Feet',
+      'magic': 'Magic',
+      'mmagic': 'Master Magic',
+      '333mbo': '3x3x3 Multi-Blind Old Style'
+    };
+
+    let rawRecords = [];
+
+    async function loadTitles() {
+      const res = await fetch('championship_titles.json');
+      const json = await res.json();
+      rawRecords = Array.isArray(json) ? json : (json.records || []);
+
+      const continents = new Set();
+      const countries = new Set();
+      const events = new Set();
+
+      rawRecords.forEach(r => {
+        if (r.continent) continents.add(r.continent);
+        if (r.country) countries.add(r.country);
+        if (r.event_id) events.add(r.event_id);
+      });
+
+      const regionSelect = document.getElementById('region-filter');
+
+      // Grupo de Continentes
+      if (continents.size) {
+        const contGroup = document.createElement('optgroup');
+        contGroup.label = 'Continentes';
+        [...continents].sort().forEach(c => {
+          const opt = document.createElement('option');
+          opt.value = `CONT:${c}`;
+          opt.textContent = c;
+          contGroup.appendChild(opt);
+        });
+        regionSelect.appendChild(contGroup);
+      }
+
+      // Grupo de Países
+      if (countries.size) {
+        const countryGroup = document.createElement('optgroup');
+        countryGroup.label = 'Países';
+        [...countries].sort().forEach(p => {
+          const opt = document.createElement('option');
+          opt.value = `COUNTRY:${p}`;
+          opt.textContent = p;
+          countryGroup.appendChild(opt);
+        });
+        regionSelect.appendChild(countryGroup);
+      }
+
+      // Categorías
+      const eventSelect = document.getElementById('event-filter');
+      [...events].sort().forEach(ev => {
+        const opt = document.createElement('option');
+        opt.value = ev;
+        opt.textContent = EVENT_NAMES[ev] || ev;
+        eventSelect.appendChild(opt);
+      });
+
+      ['level-filter', 'region-filter', 'event-filter', 'sort-filter', 'search-input'].forEach(id => {
+        document.getElementById(id).addEventListener('change', renderTable);
+        document.getElementById(id).addEventListener('input', renderTable);
+      });
+
+      renderTable();
+    }
+
+    function renderTable() {
+      const levelVal = document.getElementById('level-filter').value;
+      const regionVal = document.getElementById('region-filter').value;
+      const eventVal = document.getElementById('event-filter').value;
+      const sortVal = document.getElementById('sort-filter').value;
+      const searchVal = document.getElementById('search-input').value.toLowerCase().trim();
+
+      // Agrupar medallas por competidor según los filtros activos
+      const map = new Map();
+
+      rawRecords.forEach(r => {
+        if (levelVal !== 'ALL' && r.category !== levelVal) return;
+
+        if (regionVal !== 'ALL') {
+          const [kind, target] = regionVal.split(':');
+          if (kind === 'CONT' && r.continent !== target) return;
+          if (kind === 'COUNTRY' && r.country !== target) return;
+        }
+
+        if (eventVal !== 'ALL' && r.event_id !== eventVal) return;
+
+        if (searchVal) {
+          const hay = `${r.name || ''} ${r.person_id || ''}`.toLowerCase();
+          if (!hay.includes(searchVal)) return;
+        }
+
+        const key = r.person_id;
+        if (!map.has(key)) {
+          map.set(key, {
+            person_id: r.person_id,
+            name: r.name || r.person_id,
+            country: r.country || '—',
+            gold: 0,
+            silver: 0,
+            bronze: 0,
+            total: 0
+          });
+        }
+        const entry = map.get(key);
+        const g = r.gold || 0;
+        const s = r.silver || 0;
+        const b = r.bronze || 0;
+        entry.gold += g;
+        entry.silver += s;
+        entry.bronze += b;
+        entry.total += g + s + b;
+      });
+
+      let list = [...map.values()];
+
+      list.sort((a, b) => {
+        if (sortVal === 'total') {
+          return b.total - a.total || b.gold - a.gold || b.silver - a.silver || b.bronze - a.bronze;
+        }
+        if (sortVal === 'silver') {
+          return b.silver - a.silver || b.gold - a.gold || b.bronze - a.bronze;
+        }
+        if (sortVal === 'bronze') {
+          return b.bronze - a.bronze || b.gold - a.gold || b.silver - a.silver;
+        }
+        // Olímpico por defecto: Oro > Plata > Bronce
+        return b.gold - a.gold || b.silver - a.silver || b.bronze - a.bronze || a.name.localeCompare(b.name);
+      });
+
+      const top100 = list.slice(0, 100);
+
+      document.getElementById('results-count').textContent =
+        `Mostrando ${top100.length} de ${list.length.toLocaleString('es-PE')} competidores con podios`;
+
+      const tbody = document.getElementById('table-body');
+      tbody.innerHTML = top100.map((p, idx) => {
+        const wcaUrl = `https://www.worldcubeassociation.org/persons/${p.person_id}`;
+        return `
+          <tr>
+            <td class="rank-cell">${idx + 1}</td>
+            <td><a href="${wcaUrl}" target="_blank" class="card-link">${p.name}</a></td>
+            <td class="wca-id">${p.person_id}</td>
+            <td>${p.country}</td>
+            <td class="num-col medal-gold">${p.gold}</td>
+            <td class="num-col medal-silver">${p.silver}</td>
+            <td class="num-col medal-bronze">${p.bronze}</td>
+            <td class="num-col" style="font-weight: 700;">${p.total}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    loadTitles();
+  </script>
+</body>
+</html>
