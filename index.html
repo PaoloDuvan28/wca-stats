@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WCA Stats | Estadísticas de Speedcubing</title>
+  <link rel="stylesheet" href="style.css" />
+  <style>
+    .filter-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      justify-content: center;
+      margin-top: 1.25rem;
+    }
+    .pill-btn {
+      background-color: var(--surface);
+      color: var(--muted);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 0.4rem 0.95rem;
+      font-size: 0.85rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .pill-btn:hover {
+      border-color: var(--accent);
+      color: var(--text);
+    }
+    .pill-btn.active {
+      background-color: var(--accent);
+      color: #0f172a;
+      border-color: var(--accent);
+      font-weight: 600;
+    }
+    .support-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 1.25rem;
+      margin-top: 1rem;
+    }
+    .support-box {
+      background-color: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 1.15rem;
+    }
+    .support-box h4 {
+      margin-bottom: 0.4rem;
+      font-size: 1rem;
+    }
+    .support-box p {
+      color: var(--muted);
+      font-size: 0.88rem;
+      margin-bottom: 0.75rem;
+    }
+  </style>
+</head>
+<body>
+  <header class="hero">
+    <h1>WCA Stats</h1>
+    <p>Explora estadísticas históricas de campeonatos, competencias, medallas y rankings oficiales de la World Cube Association.</p>
+
+    <!-- Filtros rápidos de categorías -->
+    <div class="filter-pills">
+      <button class="pill-btn active" data-cat="ALL">Todas</button>
+      <button class="pill-btn" data-cat="campeonatos">Campeonatos</button>
+      <button class="pill-btn" data-cat="competencias">Competencias</button>
+      <button class="pill-btn" data-cat="rankings">Rankings</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Tarjetas de estadísticas -->
+    <section class="cards-grid" id="stats-grid">
+      <!-- 1. Catálogo de Campeonatos -->
+      <article class="card" data-category="campeonatos">
+        <div>
+          <span class="tag">Campeonatos</span>
+          <h3>Catálogo de Campeonatos WCA</h3>
+          <p>Lista histórica de campeonatos mundiales, continentales y nacionales oficiales. Filtra por región, tipo, solo FMC y ordena por fecha o competidores.</p>
+        </div>
+        <a href="data/championships.html" class="card-link">Ver catálogo →</a>
+      </article>
+
+      <!-- 2. Evolución de Competencias -->
+      <article class="card" data-category="competencias">
+        <div>
+          <span class="tag">Competencias</span>
+          <h3>Evolución de Competencias por Año</h3>
+          <p>Gráfica de barras interactiva y tabla resumen con la cantidad de torneos oficiales realizados por año a nivel global, continental y por país.</p>
+        </div>
+        <a href="data/competitions_evolution.html" class="card-link">Ver evolución →</a>
+      </article>
+
+      <!-- 3. Campeones y Podios -->
+      <article class="card" data-category="campeonatos">
+        <div>
+          <span class="tag">Campeonatos</span>
+          <h3>Campeones y Podios en Campeonatos</h3>
+          <p>Ranking histórico de medallas (Oro, Plata y Bronce) en campeonatos oficiales, aplicando reglas reales de elegibilidad de ciudadanía y sin resultados DNF/DNS.</p>
+        </div>
+        <a href="data/championship_titles.html" class="card-link">Ver medallero →</a>
+      </article>
+
+      <!-- 4. Rankings Históricos -->
+      <article class="card" data-category="rankings">
+        <div>
+          <span class="tag">Rankings</span>
+          <h3>Rankings Históricos por Año</h3>
+          <p>Consulta el Top histórico en las 17 categorías oficiales (incluyendo Multi-Blind) en modo acumulado ("Hasta el año") o anual ("Solo en ese año").</p>
+        </div>
+        <a href="data/historical_rankings.html" class="card-link">Ver rankings →</a>
+      </article>
+    </section>
+
+    <!-- Sección de apoyo y sugerencias (para editar antes de publicar) -->
+    <section class="box-section" style="margin-top: 2rem;">
+      <h2 style="font-size: 1.25rem; margin-bottom: 0.35rem;">Sugerencias y Apoyo</h2>
+      <p style="color: var(--muted); font-size: 0.92rem;">¿Tienes una idea para una nueva estadística o encontraste algún error? También puedes apoyar el mantenimiento de la página.</p>
+
+      <div class="support-grid">
+        <div class="support-box">
+          <h4>💡 Enviar sugerencia</h4>
+          <p>Cuéntame qué estadística, filtro o gráfico te gustaría ver en la web.</p>
+          <a href="https://formspree.io/f/TU_ID_AQUI" target="_blank" class="card-link">Abrir formulario →</a>
+        </div>
+
+        <div class="support-box">
+          <h4>☕ Apoyar (Internacional)</h4>
+          <p>Si el proyecto te resulta útil, puedes invitar un café en Ko-fi.</p>
+          <a href="https://ko-fi.com/TU_USUARIO" target="_blank" class="card-link">Ir a Ko-fi →</a>
+        </div>
+
+        <div class="support-box">
+          <h4>🇵🇪 Apoyar desde Perú</h4>
+          <p>También puedes apoyar vía <strong>Yape / Plin</strong> (agrega aquí tu número o QR antes de publicar).</p>
+          <span style="font-size: 0.85rem; color: var(--text); font-weight: 500;">Yape / Plin: 9XX XXX XXX</span>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <p>This information is based on competition results owned and maintained by the World Cube Association, published at https://worldcubeassociation.org/results as of December 20, 2026.</p>
+  </footer>
+
+  <script>
+    const pills = document.querySelectorAll('.pill-btn');
+    const cards = document.querySelectorAll('#stats-grid .card');
+
+    pills.forEach(btn => {
+      btn.addEventListener('click', () => {
+        pills.forEach(p => p.classList.remove('active'));
+        btn.classList.add('active');
+
+        const selected = btn.dataset.cat;
+        cards.forEach(card => {
+          if (selected === 'ALL' || card.dataset.category === selected) {
+            card.style.display = 'flex';
+          } else {
+            card.style.display = 'none';
+          }
+        });
+      });
+    });
+  </script>
+</body>
+</html>
