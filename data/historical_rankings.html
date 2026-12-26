@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Rankings Históricos por Año | WCA Stats</title>
+  <link rel="stylesheet" href="../style.css" />
+  <style>
+    .rank-cell {
+      font-weight: 700;
+      color: var(--muted);
+      width: 52px;
+      text-align: center;
+    }
+    .result-cell {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-weight: 700;
+      color: var(--accent);
+      white-space: nowrap;
+    }
+    .wca-id {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.85em;
+      color: var(--muted);
+    }
+    .date-cell {
+      color: var(--muted);
+      white-space: nowrap;
+      font-size: 0.88rem;
+    }
+  </style>
+</head>
+<body>
+  <header class="hero" style="padding: 2.5rem 1.5rem 1.5rem;">
+    <a href="../index.html" class="card-link" style="display:inline-block; margin-bottom:1rem;">← Volver al inicio</a>
+    <h1>Rankings Históricos por Año</h1>
+    <p>Consulta el Top histórico en las 17 categorías oficiales de la WCA en modo acumulado ("Hasta el año") o anual ("Solo en ese año").</p>
+  </header>
+
+  <main class="container">
+    <!-- Barra de controles -->
+    <div class="box-section" style="padding: 1.25rem;">
+      <div class="controls-bar">
+        <select id="event-filter"></select>
+
+        <div class="toggle-group" id="type-toggle">
+          <button type="button" class="toggle-btn active" data-type="single">Single</button>
+          <button type="button" class="toggle-btn" data-type="average">Average</button>
+        </div>
+
+        <select id="mode-filter">
+          <option value="until">Acumulado (Hasta el año)</option>
+          <option value="in">Anual (Solo en ese año)</option>
+        </select>
+
+        <select id="year-filter"></select>
+
+        <select id="region-filter">
+          <option value="ALL">Global (Todo el mundo)</option>
+        </select>
+
+        <input type="text" id="search-input" placeholder="Buscar por nombre o WCA ID..." />
+      </div>
+      <p id="results-count" style="margin-top: 0.9rem; margin-bottom: 0; font-size: 0.9rem; color: var(--muted);"></p>
+    </div>
+
+    <!-- Tabla de resultados -->
+    <div class="box-section table-wrapper" style="padding: 1.25rem;">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th class="rank-cell">#</th>
+            <th>Competidor</th>
+            <th>WCA ID</th>
+            <th>País</th>
+            <th>Resultado</th>
+            <th>Competencia</th>
+            <th>Fecha</th>
+          </tr>
+        </thead>
+        <tbody id="table-body"></tbody>
+      </table>
+    </div>
+  </main>
+
+  <footer>
+    <p>This information is based on competition results owned and maintained by the World Cube Association, published at https://worldcubeassociation.org/results as of December 20, 2026.</p>
+  </footer>
+
+  <script>
+    const EVENT_NAMES = {
+      '333': '3x3x3 Cube',
+      '222': '2x2x2 Cube',
+      '444': '4x4x4 Cube',
+      '555': '5x5x5 Cube',
+      '666': '6x6x6 Cube',
+      '777': '7x7x7 Cube',
+      '333bf': '3x3x3 Blindfolded',
+      '333fm': '3x3x3 Fewest Moves',
+      '333oh': '3x3x3 One-Handed',
+      'clock': 'Clock',
+      'minx': 'Megaminx',
+      'pyram': 'Pyraminx',
+      'skewb': 'Skewb',
+      'sq1': 'Square-1',
+      '444bf': '4x4x4 Blindfolded',
+      '555bf': '5x5x5 Blindfolded',
+      '333mbf': '3x3x3 Multi-Blind'
+    };
+
+    let rawData = null;
+    let currentType = 'single';
+
+    // Formateo de tiempos/valores WCA (fallback si el JSON no trae el string ya formateado)
+    function formatWcaResult(value, eventId, type) {
+      if (value === null || value === undefined) return '—';
+      if (typeof value === 'string') return value;
+      if (value <= 0) return value === -1 ? 'DNF' : 'DNS';
+
+      if (eventId === '333fm') {
+        return type === 'average' ? (value / 100).toFixed(2) : String(value);
+      }
+
+      if (eventId === '333mbf') {
+        const str = String(value).padStart(9, '0');
+        const diff = 99 - parseInt(str.slice(0, 2), 10);
+        const seconds = parseInt(str.slice(2, 7), 10);
+        const missed = parseInt(str.slice(7, 9), 10);
+        const solved = diff + missed;
+        const attempted = solved + missed;
+        const mins = Math.floor(seconds / 60);
+        const secs = seconds % 60;
+        const timeStr = `${mins}:${String(secs).padStart(2, '0')}`;
+        return `${solved}/${attempted} ${timeStr}`;
+      }
+
+      // Tiempo normal en centésimas
+      const totalSeconds = value / 100;
+      if (totalSeconds < 60) return totalSeconds.toFixed(2);
+      const mins = Math.floor(totalSeconds / 60);
+      const secs = (totalSeconds % 60).toFixed(2).padStart(5, '0');
+      return `${mins}:${secs}`;
+    }
+
+    async function loadRankings() {
+      const res = await fetch('historical_rankings.json');
+      rawData = await res.json();
+
+      // Poblar categorías
+      const eventSelect = document.getElementById('event-filter');
+      const events = rawData.events || Object.keys(EVENT_NAMES);
+      events.forEach(ev => {
+        const opt = document.createElement('option');
+        opt.value = ev;
+        opt.textContent = EVENT_NAMES[ev] || ev;
+        eventSelect.appendChild(opt);
+      });
+
+      // Poblar años (más reciente primero)
+      const yearSelect = document.getElementById('year-filter');
+      const years = (rawData.years || []).slice().sort((a, b) => b - a);
+      years.forEach(y => {
+        const opt = document.createElement('option');
+        opt.value = y;
+        opt.textContent = y;
+        yearSelect.appendChild(opt);
+      });
+
+      // Poblar regiones (si vienen en el JSON)
+      const regionSelect = document.getElementById('region-filter');
+      if (rawData.continents && rawData.continents.length) {
+        const cg = document.createElement('optgroup');
+        cg.label = 'Continentes';
+        rawData.continents.slice().sort().forEach(c => {
+          const opt = document.createElement('option');
+          opt.value = `CONT:${c}`;
+          opt.textContent = c;
+          cg.appendChild(opt);
+        });
+        regionSelect.appendChild(cg);
+      }
+      if (rawData.countries && rawData.countries.length) {
+        const pg = document.createElement('optgroup');
+        pg.label = 'Países';
+        rawData.countries.slice().sort().forEach(p => {
+          const opt = document.createElement('option');
+          opt.value = `COUNTRY:${p}`;
+          opt.textContent = p;
+          pg.appendChild(opt);
+        });
+        regionSelect.appendChild(pg);
+      }
+
+      // Eventos de toggle Single/Average
+      document.querySelectorAll('#type-toggle .toggle-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('#type-toggle .toggle-btn').forEach(b => b.classList.remove('active'));
+          btn.classList.add('active');
+          currentType = btn.dataset.type;
+          renderTable();
+        });
+      });
+
+      ['event-filter', 'mode-filter', 'year-filter', 'region-filter', 'search-input'].forEach(id => {
+        document.getElementById(id).addEventListener('change', renderTable);
+        document.getElementById(id).addEventListener('input', renderTable);
+      });
+
+      renderTable();
+    }
+
+    function renderTable() {
+      const eventVal = document.getElementById('event-filter').value;
+      const modeVal = document.getElementById('mode-filter').value;
+      const yearVal = parseInt(document.getElementById('year-filter').value, 10);
+      const regionVal = document.getElementById('region-filter').value;
+      const searchVal = document.getElementById('search-input').value.toLowerCase().trim();
+
+      // Soporta estructura: rawData.rankings[event][type][year] = [ ... ] o rawData.records plano
+      let records = [];
+      if (rawData.rankings && rawData.rankings[eventVal] && rawData.rankings[eventVal][currentType]) {
+        const bucket = rawData.rankings[eventVal][currentType];
+        if (modeVal === 'in') {
+          records = bucket[yearVal] || [];
+        } else {
+          // Si viene ya precalculado en el año, úsalo; si no, acumula desde el primer año hasta yearVal
+          const bestByPerson = new Map();
+          Object.keys(bucket).forEach(yStr => {
+            const y = parseInt(yStr, 10);
+            if (y <= yearVal) {
+              (bucket[yStr] || []).forEach(r => {
+                const prev = bestByPerson.get(r.person_id);
+                if (!prev || r.value < prev.value) bestByPerson.set(r.person_id, r);
+              });
+            }
+          });
+          records = [...bestByPerson.values()].sort((a, b) => a.value - b.value);
+        }
+      } else if (Array.isArray(rawData.records)) {
+        const bestByPerson = new Map();
+        rawData.records.forEach(r => {
+          if (r.event_id !== eventVal || r.type !== currentType) return;
+          if (modeVal === 'in' && r.year !== yearVal) return;
+          if (modeVal === 'until' && r.year > yearVal) return;
+          const prev = bestByPerson.get(r.person_id);
+          if (!prev || r.value < prev.value) bestByPerson.set(r.person_id, r);
+        });
+        records = [...bestByPerson.values()].sort((a, b) => a.value - b.value);
+      }
+
+      // Filtrar por región
+      if (regionVal !== 'ALL') {
+        const [kind, target] = regionVal.split(':');
+        records = records.filter(r =>
+          kind === 'CONT' ? r.continent === target : r.country === target
+        );
+      }
+
+      // Filtrar por búsqueda
+      if (searchVal) {
+        records = records.filter(r =>
+          `${r.name || ''} ${r.person_id || ''}`.toLowerCase().includes(searchVal)
+        );
+      }
+
+      const top100 = records.slice(0, 100);
+      document.getElementById('results-count').textContent =
+        `Mostrando ${top100.length} de ${records.length.toLocaleString('es-PE')} competidores`;
+
+      const tbody = document.getElementById('table-body');
+      tbody.innerHTML = top100.map((r, idx) => {
+        const personUrl = `https://www.worldcubeassociation.org/persons/${r.person_id}`;
+        const compUrl = r.competition_id
+          ? `https://www.worldcubeassociation.org/competitions/${r.competition_id}`
+          : '#';
+        const formatted = r.formatted || formatWcaResult(r.value, eventVal, currentType);
+        return `
+          <tr>
+            <td class="rank-cell">${idx + 1}</td>
+            <td><a href="${personUrl}" target="_blank" class="card-link">${r.name || r.person_id}</a></td>
+            <td class="wca-id">${r.person_id}</td>
+            <td>${r.country || '—'}</td>
+            <td class="result-cell">${formatted}</td>
+            <td>${r.competition_id ? `<a href="${compUrl}" target="_blank" class="card-link">${r.competition_name || r.competition_id}</a>` : (r.competition_name || '—')}</td>
+            <td class="date-cell">${r.date || r.year || '—'}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    loadRankings();
+  </script>
+</body>
+</html>
