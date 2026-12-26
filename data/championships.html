@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Catálogo de Campeonatos WCA | WCA Stats</title>
+  <link rel="stylesheet" href="../style.css" />
+  <style>
+    .sortable {
+      cursor: pointer;
+      user-select: none;
+      white-space: nowrap;
+      transition: color 0.15s;
+    }
+    .sortable:hover {
+      color: var(--text);
+    }
+    .sort-indicator {
+      margin-left: 0.35rem;
+      font-size: 0.78em;
+      color: var(--accent);
+    }
+    .fmc-badge {
+      display: inline-block;
+      background-color: rgba(250, 204, 21, 0.14);
+      color: #facc15;
+      border: 1px solid rgba(250, 204, 21, 0.3);
+      border-radius: 6px;
+      padding: 0.1rem 0.45rem;
+      font-size: 0.74rem;
+      font-weight: 600;
+      margin-left: 0.4rem;
+      vertical-align: middle;
+    }
+    .type-badge {
+      display: inline-block;
+      border-radius: 6px;
+      padding: 0.15rem 0.5rem;
+      font-size: 0.76rem;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .type-World {
+      background-color: rgba(250, 204, 21, 0.15);
+      color: #facc15;
+      border: 1px solid rgba(250, 204, 21, 0.3);
+    }
+    .type-Continental {
+      background-color: rgba(56, 189, 248, 0.15);
+      color: var(--accent);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+    }
+    .type-National {
+      background-color: rgba(52, 211, 153, 0.15);
+      color: #34d399;
+      border: 1px solid rgba(52, 211, 153, 0.3);
+    }
+    .date-cell {
+      white-space: nowrap;
+      color: var(--muted);
+      font-size: 0.88rem;
+    }
+    .num-col {
+      text-align: center;
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+    .checkbox-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      font-size: 0.9rem;
+      color: var(--text);
+      background-color: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.48rem 0.8rem;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .checkbox-label input {
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <header class="hero" style="padding: 2.5rem 1.5rem 1.5rem;">
+    <a href="../index.html" class="card-link" style="display:inline-block; margin-bottom:1rem;">← Volver al inicio</a>
+    <h1>Catálogo de Campeonatos WCA</h1>
+    <p>Lista histórica de campeonatos mundiales, continentales y nacionales oficiales (se ocultan automáticamente torneos futuros o sin competidores).</p>
+  </header>
+
+  <main class="container">
+    <!-- Barra de filtros -->
+    <div class="box-section" style="padding: 1.25rem;">
+      <div class="controls-bar">
+        <select id="type-filter">
+          <option value="ALL">Todos los tipos</option>
+          <option value="World">Mundiales (World)</option>
+          <option value="Continental">Continentales</option>
+          <option value="National">Nacionales</option>
+        </select>
+
+        <select id="region-filter">
+          <option value="ALL">Global (Todas las regiones)</option>
+        </select>
+
+        <label class="checkbox-label">
+          <input type="checkbox" id="fmc-only" />
+          Solo FMC
+        </label>
+
+        <input type="text" id="search-input" placeholder="Buscar por nombre, ciudad o país..." />
+      </div>
+      <p id="results-count" style="margin-top: 0.9rem; margin-bottom: 0; font-size: 0.9rem; color: var(--muted);"></p>
+    </div>
+
+    <!-- Tabla de resultados -->
+    <div class="box-section table-wrapper" style="padding: 1.25rem;">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Campeonato</th>
+            <th>Tipo</th>
+            <th>País / Región</th>
+            <th>Ciudad</th>
+            <th class="sortable" data-sort="date">Fecha <span class="sort-indicator" id="sort-date">↓</span></th>
+            <th class="sortable num-col" data-sort="competitors">Competidores <span class="sort-indicator" id="sort-competitors"></span></th>
+          </tr>
+        </thead>
+        <tbody id="table-body"></tbody>
+      </table>
+    </div>
+  </main>
+
+  <footer>
+    <p>This information is based on competition results owned and maintained by the World Cube Association, published at https://worldcubeassociation.org/results as of December 20, 2026.</p>
+  </footer>
+
+  <script>
+    let allChampionships = [];
+    let sortField = 'date';
+    let sortDir = 'desc'; // 'asc' | 'desc'
+
+    function getChampionshipCategory(item) {
+      const t = (item.type || item.category || item.championship_type || '').toLowerCase();
+      if (t === 'world') return 'World';
+      if (t.startsWith('_') || t.includes('continental') || t.includes('africa') || t.includes('asia') || t.includes('europe') || t.includes('north america') || t.includes('south america') || t.includes('oceania')) {
+        return 'Continental';
+      }
+      return 'National';
+    }
+
+    function isFmcOnly(item) {
+      if (typeof item.fmc_only === 'boolean') return item.fmc_only;
+      if (Array.isArray(item.events) && item.events.length === 1 && item.events[0] === '333fm') return true;
+      return /\bfmc\b/i.test(item.name || '');
+    }
+
+    async function loadChampionships() {
+      const res = await fetch('championships.json');
+      const json = await res.json();
+      const raw = Array.isArray(json) ? json : (json.championships || json.records || []);
+
+      // Ocultar automáticamente futuros o con 0 competidores
+      const todayStr = new Date().toISOString().slice(0, 10);
+      allChampionships = raw
+        .map(item => ({
+          id: item.id || item.competition_id || '',
+          name: item.name || item.id || '—',
+          category: getChampionshipCategory(item),
+          country: item.country || '—',
+          continent: item.continent || '',
+          city: item.city || '—',
+          date: item.date || item.start_date || '',
+          competitors: Number(item.competitors ?? item.num_competitors ?? 0),
+          fmcOnly: isFmcOnly(item)
+        }))
+        .filter(item => item.competitors > 0 && (!item.date || item.date <= todayStr));
+
+      // Poblar regiones
+      const continents = new Set();
+      const countries = new Set();
+      allChampionships.forEach(c => {
+        if (c.continent) continents.add(c.continent);
+        if (c.country && c.country !== '—') countries.add(c.country);
+      });
+
+      const regionSelect = document.getElementById('region-filter');
+      if (continents.size) {
+        const cg = document.createElement('optgroup');
+        cg.label = 'Continentes';
+        [...continents].sort().forEach(cont => {
+          const opt = document.createElement('option');
+          opt.value = `CONT:${cont}`;
+          opt.textContent = cont;
+          cg.appendChild(opt);
+        });
+        regionSelect.appendChild(cg);
+      }
+      if (countries.size) {
+        const pg = document.createElement('optgroup');
+        pg.label = 'Países';
+        [...countries].sort().forEach(country => {
+          const opt = document.createElement('option');
+          opt.value = `COUNTRY:${country}`;
+          opt.textContent = country;
+          pg.appendChild(opt);
+        });
+        regionSelect.appendChild(pg);
+      }
+
+      // Listeners de filtros
+      ['type-filter', 'region-filter', 'fmc-only', 'search-input'].forEach(id => {
+        document.getElementById(id).addEventListener('change', renderTable);
+        document.getElementById(id).addEventListener('input', renderTable);
+      });
+
+      // Listeners de ordenamiento
+      document.querySelectorAll('th.sortable').forEach(th => {
+        th.addEventListener('click', () => {
+          const field = th.dataset.sort;
+          if (sortField === field) {
+            sortDir = sortDir === 'desc' ? 'asc' : 'desc';
+          } else {
+            sortField = field;
+            sortDir = 'desc';
+          }
+          updateSortIndicators();
+          renderTable();
+        });
+      });
+
+      updateSortIndicators();
+      renderTable();
+    }
+
+    function updateSortIndicators() {
+      document.getElementById('sort-date').textContent = sortField === 'date' ? (sortDir === 'desc' ? '↓' : '↑') : '';
+      document.getElementById('sort-competitors').textContent = sortField === 'competitors' ? (sortDir === 'desc' ? '↓' : '↑') : '';
+    }
+
+    function renderTable() {
+      const typeVal = document.getElementById('type-filter').value;
+      const regionVal = document.getElementById('region-filter').value;
+      const fmcOnlyVal = document.getElementById('fmc-only').checked;
+      const searchVal = document.getElementById('search-input').value.toLowerCase().trim();
+
+      let filtered = allChampionships.filter(c => {
+        if (typeVal !== 'ALL' && c.category !== typeVal) return false;
+
+        if (regionVal !== 'ALL') {
+          const [kind, target] = regionVal.split(':');
+          if (kind === 'CONT' && c.continent !== target) return false;
+          if (kind === 'COUNTRY' && c.country !== target) return false;
+        }
+
+        if (fmcOnlyVal && !c.fmcOnly) return false;
+
+        if (searchVal) {
+          const hay = `${c.name} ${c.city} ${c.country} ${c.id}`.toLowerCase();
+          if (!hay.includes(searchVal)) return false;
+        }
+
+        return true;
+      });
+
+      filtered.sort((a, b) => {
+        let cmp = 0;
+        if (sortField === 'competitors') {
+          cmp = a.competitors - b.competitors;
+        } else {
+          cmp = (a.date || '').localeCompare(b.date || '');
+        }
+        return sortDir === 'desc' ? -cmp : cmp;
+      });
+
+      document.getElementById('results-count').textContent =
+        `Mostrando ${filtered.length.toLocaleString('es-PE')} campeonatos`;
+
+      const tbody = document.getElementById('table-body');
+      tbody.innerHTML = filtered.map(c => {
+        const compUrl = c.id ? `https://www.worldcubeassociation.org/competitions/${c.id}` : '#';
+        const fmcHtml = c.fmcOnly ? `<span class="fmc-badge">FMC</span>` : '';
+        return `
+          <tr>
+            <td>
+              ${c.id ? `<a href="${compUrl}" target="_blank" class="card-link">${c.name}</a>` : c.name}
+              ${fmcHtml}
+            </td>
+            <td><span class="type-badge type-${c.category}">${c.category}</span></td>
+            <td>${c.country}</td>
+            <td>${c.city}</td>
+            <td class="date-cell">${c.date || '—'}</td>
+            <td class="num-col" style="font-weight: 600;">${c.competitors.toLocaleString('es-PE')}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    loadChampionships();
+  </script>
+</body>
+</html>
