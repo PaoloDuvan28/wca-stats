@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Evolución de Competencias por Año | WCA Stats</title>
+  <link rel="stylesheet" href="../style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    .summary-stats {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 1rem;
+      margin-top: 1rem;
+    }
+    .stat-pill {
+      background-color: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.6rem 1rem;
+      font-size: 0.9rem;
+    }
+    .stat-pill strong {
+      color: var(--accent);
+      margin-left: 0.35rem;
+    }
+    .chart-container {
+      position: relative;
+      width: 100%;
+      height: 380px;
+    }
+  </style>
+</head>
+<body>
+  <header class="hero" style="padding: 2.5rem 1.5rem 1.5rem;">
+    <a href="../index.html" class="card-link" style="display:inline-block; margin-bottom:1rem;">← Volver al inicio</a>
+    <h1>Evolución de Competencias por Año</h1>
+    <p>Cantidad histórica de torneos oficiales de la WCA realizados cada año (sin cancelados).</p>
+  </header>
+
+  <main class="container">
+    <!-- Selector de región -->
+    <div class="box-section" style="padding: 1.25rem;">
+      <div class="controls-bar">
+        <label for="region-filter" style="color: var(--muted); font-size: 0.9rem; font-weight: 500;">Región:</label>
+        <select id="region-filter">
+          <option value="GLOBAL">Global (Todo el mundo)</option>
+        </select>
+      </div>
+      <div class="summary-stats">
+        <div class="stat-pill">Total histórico:<strong id="total-comps">0</strong></div>
+        <div class="stat-pill">Año pico:<strong id="peak-year">—</strong></div>
+        <div class="stat-pill">Primer torneo:<strong id="first-year">—</strong></div>
+      </div>
+    </div>
+
+    <!-- Gráfica de barras -->
+    <div class="box-section">
+      <div class="chart-container">
+        <canvas id="evolution-chart"></canvas>
+      </div>
+    </div>
+
+    <!-- Tabla resumen -->
+    <div class="box-section table-wrapper" style="padding: 1.25rem;">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Año</th>
+            <th>Competencias oficiales</th>
+            <th>Acumulado histórico</th>
+          </tr>
+        </thead>
+        <tbody id="table-body"></tbody>
+      </table>
+    </div>
+  </main>
+
+  <footer>
+    <p>This information is based on competition results owned and maintained by the World Cube Association, published at https://worldcubeassociation.org/results as of December 20, 2026.</p>
+  </footer>
+
+  <script>
+    let evoData = null;
+    let chartInstance = null;
+
+    async function loadEvolution() {
+      const res = await fetch('competitions_evolution.json');
+      evoData = await res.json();
+
+      const regionSelect = document.getElementById('region-filter');
+
+      // Grupo de Continentes
+      const contGroup = document.createElement('optgroup');
+      contGroup.label = 'Continentes';
+      Object.keys(evoData.continents || {}).sort().forEach(c => {
+        const opt = document.createElement('option');
+        opt.value = `CONT:${c}`;
+        opt.textContent = c;
+        contGroup.appendChild(opt);
+      });
+      regionSelect.appendChild(contGroup);
+
+      // Grupo de Países
+      const countryGroup = document.createElement('optgroup');
+      countryGroup.label = 'Países';
+      Object.keys(evoData.countries || {}).sort().forEach(p => {
+        const opt = document.createElement('option');
+        opt.value = `COUNTRY:${p}`;
+        opt.textContent = p;
+        countryGroup.appendChild(opt);
+      });
+      regionSelect.appendChild(countryGroup);
+
+      regionSelect.addEventListener('change', renderView);
+      renderView();
+    }
+
+    function getCountsForRegion(regionVal) {
+      if (regionVal === 'GLOBAL') return evoData.global || {};
+      const [kind, name] = regionVal.split(':');
+      if (kind === 'CONT') return (evoData.continents && evoData.continents[name]) || {};
+      if (kind === 'COUNTRY') return (evoData.countries && evoData.countries[name]) || {};
+      return {};
+    }
+
+    function renderView() {
+      const regionVal = document.getElementById('region-filter').value;
+      const countsMap = getCountsForRegion(regionVal);
+      const years = (evoData.years || []).filter(y => y <= 2026);
+
+      // Filtrar desde el primer año en que la región tuvo al menos 1 competencia
+      const activeYears = [];
+      let started = false;
+      years.forEach(y => {
+        const val = countsMap[y] || 0;
+        if (val > 0) started = true;
+        if (started) activeYears.push(y);
+      });
+
+      const values = activeYears.map(y => countsMap[y] || 0);
+
+      // Estadísticas rápidas
+      const total = values.reduce((sum, v) => sum + v, 0);
+      let peakYear = '—';
+      let peakVal = 0;
+      activeYears.forEach((y, idx) => {
+        if (values[idx] > peakVal) {
+          peakVal = values[idx];
+          peakYear = `${y} (${peakVal})`;
+        }
+      });
+
+      document.getElementById('total-comps').textContent = total.toLocaleString('es-PE');
+      document.getElementById('peak-year').textContent = peakYear;
+      document.getElementById('first-year').textContent = activeYears.length ? activeYears[0] : '—';
+
+      // Renderizar gráfica con Chart.js
+      const ctx = document.getElementById('evolution-chart').getContext('2d');
+      if (chartInstance) chartInstance.destroy();
+
+      chartInstance = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: activeYears,
+          datasets: [{
+            label: 'Competencias oficiales',
+            data: values,
+            backgroundColor: 'rgba(56, 189, 248, 0.75)',
+            borderColor: '#38bdf8',
+            borderWidth: 1,
+            borderRadius: 4
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              backgroundColor: '#0f172a',
+              borderColor: '#334155',
+              borderWidth: 1,
+              titleColor: '#f1f5f9',
+              bodyColor: '#38bdf8'
+            }
+          },
+          scales: {
+            x: {
+              ticks: { color: '#94a3b8' },
+              grid: { display: false }
+            },
+            y: {
+              beginAtZero: true,
+              ticks: { color: '#94a3b8', precision: 0 },
+              grid: { color: 'rgba(51, 65, 85, 0.5)' }
+            }
+          }
+        }
+      });
+
+      // Renderizar tabla (más reciente primero)
+      let runningTotal = 0;
+      const rowsData = activeYears.map((y, idx) => {
+        runningTotal += values[idx];
+        return { year: y, count: values[idx], cumulative: runningTotal };
+      }).reverse();
+
+      const tbody = document.getElementById('table-body');
+      tbody.innerHTML = rowsData.map(r => `
+        <tr>
+          <td style="font-weight: 600;">${r.year}</td>
+          <td>${r.count.toLocaleString('es-PE')}</td>
+          <td style="color: var(--muted);">${r.cumulative.toLocaleString('es-PE')}</td>
+        </tr>
+      `).join('');
+    }
+
+    loadEvolution();
+  </script>
+</body>
+</html>
